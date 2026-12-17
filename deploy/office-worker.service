@@ -1,0 +1,11 @@
+[Unit]
+Description=AI Software House sequential worker (demo by default)
+[Service]
+WorkingDirectory=%h/ai-office-v3
+EnvironmentFile=%h/ai-office-v3/worker.env
+ExecStart=/usr/bin/python3 %h/ai-office-v3/office.py worker ${PROJECT_DIR} $DEMO_FLAG
+Restart=on-failure
+RestartSec=10
+UMask=0077
+[Install]
+WantedBy=default.target
