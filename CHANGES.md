@@ -1,12 +1,10 @@
-# RC2 — modifiche rispetto a RC1
+# RC3 — modifiche rispetto a RC2
 
-- 12 test aggiuntivi, 33 complessivi superati.
-- Login HTTP Basic per tutte le risorse live del controller, password casuale privata, oltre al tunnel SSH.
-- Collaudo indipendente del commit con profilo definito dall'operatore, digest immagine fisso e runner Podman rootless senza rete. Nessun comando di test viene accettato automaticamente dal modello.
-- Approvazione live vincolata al commit collaudato con esito positivo. La qualità dei test resta responsabilità dell'operatore: un test insufficiente può passare anche se il software ha difetti.
-- Dashboard con stato del collaudo; il profilo è ancora avviato via CLI.
-- Esportazione del solo commit tracciato, rifiuto di link e percorsi speciali nel runner.
-- Recupero bozze anche per task bloccati, validazione risultati più stretta e gestione eventi Codex sovradimensionati.
-- Correzione della directory di lavoro dello script setup.
+- Staging temporaneo via Podman rootless, gateway HTTP separato e token effimero, una sola preview per volta.
+- Comandi GET/HEAD/POST limitati, nessun accesso di rete dal container, snapshot immutabile e durata massima 30 minuti. Non è un proxy universale; vedi README.
+- Interfaccia web: tentativo di incorporare Roving Office (con link esterno alternativo), anteprima dinamica, profilo collaudo, log del risultato e pubblicazione GitHub esplicita.
+- Limiti e flag Podman rafforzati per il collaudo indipendente.
+- 13 nuovi test automatici (46 complessivi). Test Chromium predisposto, bloccato dalla policy dell'ambiente. Podman, Codex e Roving Office reali non verificati.
+- Nessuna integrazione Telegram, nessuna notifica esterna.
 
-Non è una v1.0: il container reale, le integrazioni live, lo staging dinamico e il collaudo del server restano aperti. Il pacchetto non installa nulla sulla VPS durante la sua creazione.
+La RC3 non è una v1.0 certificata. Non è stata installata sulla VPS del proprietario.

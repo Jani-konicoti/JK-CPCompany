@@ -14,9 +14,9 @@ def validate_profile(image, argv):
         raise ValueError('Comando di test non valido: serve array JSON di argomenti')
     return image,argv
 
-def command(image,argv,name,source):
+def command(image,argv,name,source,timeout=300):
     validate_profile(image,argv)
-    return ['podman','run','--rm','--name',name,'--pull=never','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--memory=768m','--memory-swap=768m','--cpus=1','--user=65534:65534','--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=128m','--env','HOME=/tmp','--env','PYTHONDONTWRITEBYTECODE=1','--volume',str(source)+':/src:ro','--workdir','/src','--entrypoint',argv[0],image,*argv[1:]]
+    return ['podman','run','--rm','--timeout='+str(timeout),'--no-healthcheck','--name',name,'--pull=never','--http-proxy=false','--image-volume=ignore','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--memory=768m','--memory-swap=768m','--cpus=1','--user=65534:65534','--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=128m','--env','HOME=/tmp','--env','PYTHONDONTWRITEBYTECODE=1','--volume',str(source)+':/src:ro','--workdir','/src','--entrypoint',argv[0],image,*argv[1:]]
 
 def extract_snapshot(repo,sha,dest):
     # No symlinks, submodules, devices or traversal. No host paths in the container.

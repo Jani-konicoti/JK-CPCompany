@@ -3,9 +3,9 @@ Description=AI Software House private controller
 After=ai-roving.service
 [Service]
 Type=simple
-WorkingDirectory=%h/ai-software-house-rc2
-EnvironmentFile=%h/ai-software-house-rc2/runtime.env
-ExecStart=/usr/bin/env python3 %h/ai-software-house-rc2/office.py --mode ${OFFICE_MODE} all
+WorkingDirectory=%h/ai-software-house-rc3
+EnvironmentFile=%h/ai-software-house-rc3/runtime.env
+ExecStart=/usr/bin/env python3 %h/ai-software-house-rc3/office.py --mode ${OFFICE_MODE} all
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30

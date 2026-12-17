@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import quality
+import staging
 
 ROOT=Path(__file__).resolve().parent
 AGENTS={'alex':('Alex Architect','Architetto','#9875db'),'max':('Max Developer','Sviluppatore','#468bd4'),'sam':('Sam Reviewer','Tester','#43a883')}
@@ -365,7 +366,7 @@ class Office:
                 return '<p>Nessun index.html tracciato. Usa l’archivio per applicazioni dinamiche.</p>'
             raise ValueError('Tipo sconosciuto')
     def publish(self,p):
-        """Explicit CLI only; never called by model or automatic task."""
+        """Explicit operator action only; never called by model or automatic task."""
         with self.git_lock(),self.db() as c:
             r=c.execute('SELECT * FROM projects WHERE id=?',(p,)).fetchone()
             if not r or r['status']!='approved' or not r['remote']:raise ValueError('Serve un progetto GitHub approvato')
@@ -376,7 +377,7 @@ class Office:
 class Server(ThreadingHTTPServer):
     daemon_threads=True
     def __init__(self,office,port=PORT):
-        self.office=office;self.token=secrets.token_urlsafe(32);self.password=None
+        self.office=office;self.token=secrets.token_urlsafe(32);self.password=None;self.preview=staging.Preview(office);self.gateway=None
         if office.mode=='live':
             path=office.data/'dashboard-password'
             try:
@@ -392,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
     def send(self,status,data,ctype='application/json',extra=None):
         if isinstance(data,str):data=data.encode()
         elif not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode()
-        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-src 'self' blob: http://127.0.0.1:8080 http://127.0.0.1:8766; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         for k,v in (extra or {}).items():self.send_header(k,v)
         self.end_headers();self.wfile.write(data)
     def trusted(self):return self.headers.get('Host') in [f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}']
@@ -407,7 +408,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.authorize():return
         try:
-            if self.path=='/api/state':return self.send(200,{**self.server.office.state(),'csrf':self.server.token})
+            if self.path=='/api/state':return self.send(200,{**self.server.office.state(),'csrf':self.server.token,'staging':self.server.preview.state(),'staging_available':self.server.gateway is not None})
             if self.path in ('/','/app.js','/style.css'):
                 f={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}[self.path];return self.send(200,(ROOT/'web'/f[0]).read_bytes(),f[1]+'; charset=utf-8')
             m=re.fullmatch(r'/api/project/(\d+)/(diff|zip|preview)',self.path)
@@ -429,6 +430,16 @@ class Handler(BaseHTTPRequestHandler):
             elif a=='retry':o.retry(int(x['id']),x.get('draft'))
             elif a=='quota':o.quota(float(x['until']))
             elif a=='approve':o.approve(int(x['id']))
+            elif a=='check':
+                if o.mode!='live':raise ValueError('Collaudo indipendente solo in live')
+                result=o.check(int(x['id']),x['image'],x['argv']);return self.send(200,result)
+            elif a=='publish':
+                if o.mode!='live' or x.get('confirm') is not True:raise ValueError('Pubblicazione non autorizzata')
+                return self.send(200,{'branch':o.publish(int(x['id']))})
+            elif a=='preview_start':
+                if self.server.gateway is None:raise ValueError('Gateway preview non avviato')
+                return self.send(200,self.server.preview.start(int(x['id']),x['image'],x['argv'],x['port']))
+            elif a=='preview_stop':self.server.preview.stop()
             else:raise ValueError('Azione sconosciuta')
             self.send(200,{'ok':True})
         except Exception as e:self.send(400,{'error':str(e)[:300]})
@@ -441,11 +452,18 @@ def main():
     if a.command=='publish':
         if a.mode!='live' or not a.project:raise SystemExit('Specificare --mode live --project ID')
         print(o.publish(a.project));return
-    if a.command=='serve':Server(o).serve_forever();return
     for s in (signal.SIGTERM,signal.SIGINT):signal.signal(s,lambda *_:o.stop.set())
-    if a.command=='all':
-        server=Server(o); thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
-        try:o.worker()
-        finally:server.shutdown();server.server_close();thread.join()
+    if a.command in ('all','serve'):
+        server=Server(o)
+        try:server.gateway=staging.Gateway(server.preview,dashboard_port=server.server_port)
+        except OSError:server.server_close();raise
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        gateway_thread=threading.Thread(target=server.gateway.serve_forever,daemon=True);gateway_thread.start()
+        try:
+            if a.command=='all':o.worker()
+            else:o.stop.wait()
+        finally:
+            server.shutdown();server.gateway.shutdown();server.server_close();server.gateway.server_close();thread.join();gateway_thread.join()
+            server.preview.stop()
     else:o.worker()
 if __name__=='__main__':main()

@@ -31,13 +31,25 @@ test_passed_check_approves_exact_commit (test_rc2.RC2Tests.test_passed_check_app
 test_profile_requires_digest_and_array (test_rc2.RC2Tests.test_profile_requires_digest_and_array) ... ok
 test_snapshot_only_tracked (test_rc2.RC2Tests.test_snapshot_only_tracked) ... ok
 test_snapshot_rejects_symlink (test_rc2.RC2Tests.test_snapshot_rejects_symlink) ... ok
+test_command_isolation (test_rc3.RC3Tests.test_command_isolation) ... ok
+test_dashboard_check_and_publish_gate (test_rc3.RC3Tests.test_dashboard_check_and_publish_gate) ... ok
+test_dashboard_preview_api (test_rc3.RC3Tests.test_dashboard_preview_api) ... ok
+test_demo_cannot_start (test_rc3.RC3Tests.test_demo_cannot_start) ... ok
+test_expiry (test_rc3.RC3Tests.test_expiry) ... ok
+test_gateway_token_and_get (test_rc3.RC3Tests.test_gateway_token_and_get) ... ok
+test_invalid_profiles (test_rc3.RC3Tests.test_invalid_profiles) ... ok
+test_invalid_response (test_rc3.RC3Tests.test_invalid_response) ... ok
+test_post_origin (test_rc3.RC3Tests.test_post_origin) ... ok
+test_requires_review_or_approved (test_rc3.RC3Tests.test_requires_review_or_approved) ... ok
+test_single_preview (test_rc3.RC3Tests.test_single_preview) ... ok
+test_snapshot_and_stop (test_rc3.RC3Tests.test_snapshot_and_stop) ... ok
+test_start_failure_cleans_snapshot (test_rc3.RC3Tests.test_start_failure_cleans_snapshot) ... ok
 
 ----------------------------------------------------------------------
-Ran 33 tests in 9.937s
+Ran 46 tests in 12.957s
 
 OK
 
-Syntax checks: node --check web/app.js; bash -n setup.sh (passed).
-Scope: local tests, simulated Codex/Podman runners; HTTP auth tested on loopback.
-Not tested: real Codex account, upstream Roving Office, real rootless Podman,
-remote GitHub, Ubuntu systemd, dynamic application staging.
+Controlli sintattici JS e bash: OK.
+Browser smoke: NON SUPERATO (ERR_BLOCKED_BY_ADMINISTRATOR, navigazione loopback bloccata dalla policy).
+Podman reale, Codex autenticato, GitHub remoto, Roving Office upstream: NON COLLAUDATI.

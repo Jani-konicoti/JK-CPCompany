@@ -7,11 +7,13 @@ mode=${1:-demo}
 [[ $(id -u) != 0 ]] || { echo 'Usare un utente Linux dedicato, non root.'; exit 1; }
 root=$(cd "$(dirname "$0")" && pwd)
 cd "$root"
-[[ $root == "$HOME/ai-software-house-rc2" ]] || { echo 'Estrarre il pacchetto in ~/ai-software-house-rc2'; exit 1; }
+[[ $root == "$HOME/ai-software-house-rc3" ]] || { echo 'Estrarre il pacchetto in ~/ai-software-house-rc3'; exit 1; }
 for c in python3 git node npm systemctl; do command -v "$c" >/dev/null || { echo "Manca $c"; exit 1; }; done
 node -e 'if (+process.versions.node.split(".")[0]<24) process.exit(1)' || { echo 'Serve Node.js >=24'; exit 1; }
 python3 -m unittest discover -s tests -v
 if [[ $mode == live ]]; then
+ command -v podman >/dev/null || { echo 'Serve Podman rootless per collaudo e staging'; exit 1; }
+ [[ $(podman info --format '{{.Host.Security.Rootless}}') == true ]] || { echo 'Podman deve essere rootless'; exit 1; }
  command -v codex >/dev/null || { echo 'Installare Codex CLI ufficiale: npm install -g @openai/codex'; exit 1; }
  codex login status || { echo 'Autenticare il proprio utente autorizzato: codex login --device-auth'; exit 1; }
 fi
@@ -30,4 +32,4 @@ systemctl --user restart ai-roving.service
 systemctl --user enable --now ai-house.service
 systemctl --user restart ai-house.service
 printf '\nModalità %s. Verificare i servizi con systemctl --user status ai-house ai-roving.\n' "$mode"
-echo 'Accesso privato tramite SSH forwarding delle porte 8765 e 8080. Leggere README.md.'
+echo 'Accesso privato tramite SSH forwarding delle porte 8765, 8080 e 8766. Leggere README.md.'
