@@ -1,0 +1,15 @@
+[Unit]
+Description=AI Software House private controller
+After=ai-roving.service
+[Service]
+Type=simple
+WorkingDirectory=%h/ai-software-house-rc1
+EnvironmentFile=%h/ai-software-house-rc1/runtime.env
+ExecStart=/usr/bin/env python3 %h/ai-software-house-rc1/office.py --mode ${OFFICE_MODE} all
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+KillMode=control-group
+[Install]
+WantedBy=default.target

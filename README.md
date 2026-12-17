@@ -1,28 +1,89 @@
-# AI Software House v0.3 — VPS privata
-Assunzioni: Ubuntu/Linux con systemd, Python 3.10+, utente dedicato non root. Un solo account Codex autorizzato; tre ruoli logici, un worker sequenziale per evitare scritture concorrenti nello stesso checkout. Nessun cambio account. Il controller locale sostituisce Symphony per questa versione.
+# AI Software House — RC1
 
-## Installazione
-Dal PC: `scp ai-software-house-v0.3.zip UTENTE@IP_VPS:~/`.
-Sulla VPS, come utente non root:
+Controller privato per una VPS Ubuntu 24.04, 4 vCPU, 8 GB RAM. Interfaccia italiana, tre identità virtuali e integrazione con Roving Office attraverso AOP. **Release candidate locale, non una v1.0 collaudata in produzione.** Nessun account o VPS viene configurato automaticamente da ChatGPT.
+
+## Funzioni
+
+- Creazione di più progetti da un obiettivo, anche da un repository GitHub esistente.
+- Alex elabora un piano strutturato, con 1–3 incarichi. Tre worker indipendenti eseguono gli incarichi compatibili in parallelo; un worker per ruolo.
+- Clone Git separato per ogni incarico, merge locale serializzato, blocco e conservazione della bozza in caso di conflitto.
+- Sam esamina il codice integrato. Esito negativo: fino a due cicli di riparazione e nuova revisione. Esito positivo: attesa approvazione umana del commit. Il risultato del reviewer è una valutazione AI, non una certificazione di correttezza.
+- Database SQLite persistente: stato, dipendenze, eventi, risultati, approvazioni. Documenti PLAN e REVIEW richiesti agli agenti; i riepiloghi e i commit sono memorizzati anche se le sessioni finiscono.
+- Quota condivisa: rilevazione conservativa degli errori del provider, blocco delle nuove partenze, ripresa manuale o all'ora di reset indicata dall'operatore. Gli agenti già attivi non sono forzatamente terminati. Non c'è rotazione di account. Le quote effettive non sono esposte dalla dashboard.
+- Recupero delle bozze: un tentativo interrotto rimane sul disco; su richiesta o dopo un limite riconosciuto, il nuovo checkout incorpora il checkpoint precedente se non ci sono conflitti. Non è il ripristino esatto del contesto interno del modello.
+- Dashboard, registro eventi, download ZIP dei file tracciati, riepilogo commit e anteprima HTML semplificata senza script, CSS del progetto, immagini esterne o backend. Per app dinamiche serve un ambiente di staging isolato, non incluso.
+- Pubblicazione su GitHub **solo** da comando esplicito, dopo approvazione del commit. Crea un branch dedicato; non apre automaticamente PR, non esegue merge remoto o deploy.
+- Adattatore AOP locale: eventi sessione, turn, heartbeat e classi di tool selezionate dalla traccia JSONL Codex; niente prompt, comandi o percorsi inviati al visualizzatore. Ogni sessione avviata ha nome e colore. Gli avatar possono lasciare la stanza quando la sessione termina: Roving Office decide la grafica. Non viene utilizzato il plugin hook, per evitare duplicazioni. L'adattatore è implementato in base alla specifica pubblica ma non provato contro il server upstream reale.
+
+## Flusso
+
 ```
-unzip ai-software-house-v0.3.zip -d ~
-cd ~/ai-office-v3
-bash install.sh
+Obiettivo → Alex (piano)
+              ↓
+  incarichi compatibili (Alex / Max / Sam, max 3)
+              ↓ merge locali serializzati
+           Sam (QA)
+         /          \
+   correzione      approvazione umana → ZIP / branch GitHub
+   max 2 cicli
 ```
-Dal PC, in un terminale separato:
+
+Il controller sostituisce Symphony per questo workflow. Non è una implementazione completa della specifica Symphony e non richiede Elixir/Linear. Roving Office non è incluso nell'archivio: `setup.sh` scarica il repository ufficiale, senza redistribuire gli asset. I commit/versioni effettivi vengono registrati quando installi; prima dell'uso live verifica le versioni e il codice upstream. Non esegue aggiornamenti automatici.
+
+## Quando deciderai di installare (non è necessario farlo ora)
+
+Prerequisiti: utente Linux dedicato non root, Python 3.12+, Git, Node.js >=24, npm, systemd user, accesso SSH, spazio per i checkout e log. Per live serve Codex CLI ufficiale autenticato **con un unico utente autorizzato**, con workspace Business consentito. Gli account dello stesso utente non vengono alternati per superare le quote. Il controller non usa API key a pagamento per conto proprio; eventuali crediti e restrizioni dipendono dal piano e dalle impostazioni dell'organizzazione.
+
+Estrarre l'archivio in `~/ai-software-house-rc1`. Dopo aver verificato il codice e installato i prerequisiti:
+
 ```
-ssh -N -L 8765:127.0.0.1:8765 -L 8080:127.0.0.1:8080 UTENTE@IP_VPS
+bash setup.sh demo
 ```
-Apri http://127.0.0.1:8765. Non aprire 8765 o 8080 nel firewall pubblico. Limitare l'accesso SSH a utenti fidati; il controller non ha autenticazione applicativa. Non usare su server multiutente non fidato. Per persistenza dopo logout l'amministratore può eseguire `sudo loginctl enable-linger UTENTE`.
 
-## Test senza AI
-`systemctl --user start office-worker` avvia il worker in modalità demo. Crea un progetto e approva le tre fasi; nessun codice viene prodotto. `systemctl --user stop office-worker` lo ferma. Tenere separati dati demo e reali: a worker e dashboard fermi archiviare office.db prima di passare al reale (non cancellare i dati senza backup).
+La demo usa file fittizi, non invia richieste AI né eventi Codex al 3D. Per live, dopo aver eseguito il collaudo di accettazione:
 
-## Codex reale
-Installare Node e Codex secondo https://developers.openai.com/codex/cli/; autenticarsi personalmente con `codex login --device-auth` se supportato, verificare `codex login status`. Installare il CLI in un PATH accessibile al servizio systemd (verificare PATH, non presupporre nvm). Non inserire password o token nella dashboard. Creare un clone Git di prova senza segreti, con privilegi minimi e branch dedicato. Configurare worker.env con PROJECT_DIR=/percorso/assoluto/clone e DEMO_FLAG= (vuoto). Avviare il worker solo dopo aver verificato sandbox, accesso al repo e autenticazione. Verificare sempre diff e test prima di approvare. Nessun push/deploy automatico richiesto; i prompt non sono una barriera di sicurezza, perciò non fornire credenziali di scrittura al worker. La pausa impedisce nuovi task, non interrompe uno in corso. Gli errori di quota riconosciuti per testo bloccano tutta la coda; riprovare manualmente solo dopo disponibilità e verifica delle modifiche. Il retry crea una nuova esecuzione, non riprende la sessione originale. Per crash: fermare worker, verificare assenza di processi Codex residui, poi `python3 office.py recover` e controllare il checkout. Limiti e messaggi reali ancora da collaudare.
+```
+npm install -g @openai/codex
+codex login --device-auth
+codex login status
+bash setup.sh live
+```
 
-## Roving Office (integrazione ufficiale da collaudare)
-Seguire https://therovingoffice.com/docs/user/install.html e https://therovingoffice.com/docs/user/sources/codex.html. Nel checkout upstream, con Node compatibile, eseguire `npm run serve` e, in un altro terminale dello stesso utente, `npm run connect:codex:dry`, `npm run connect:codex`, `npm run connect:codex:status`. Verificare i comandi hook in una nuova sessione Codex tramite /hooks e autorizzare solo quelli attesi. Verificare bind e firewall prima di avviare: non esporre il servizio o endpoint AOP su Internet. Usare il tunnel già indicato e il link nella dashboard. Avviare un task di prova, verificare la comparsa di una sessione reale nell'ufficio. Roving Office rappresenta sessioni, non ruoli permanenti; non garantiamo tre avatar fissi o eventi da codex exec fino a test live. Non include server upstream né installazione automatica di terze parti. Per persistenza di Roving Office usare il metodo upstream o un servizio dedicato dopo aver verificato configurazione e sicurezza.
+Il setup rifiuta l'utente root, esegue i test, scarica Roving Office se assente, registra le versioni e configura due servizi systemd utente. Per mantenere i servizi attivi dopo logout è necessario il lingering dell'utente (`sudo loginctl enable-linger "$USER"`, se autorizzato). Entrambi i server ascoltano su loopback. Non pubblicare le porte 8080 e 8765. Accedi con tunnel SSH da un dispositivo autorizzato:
 
-## Limiti
-Test locali con mock, non autenticazione reale; niente Symphony, worktree paralleli, ripresa thread, monitoraggio quote numeriche, push GitHub automatico o deploy live. Un solo progetto/checkout per worker; non riusare la stessa coda per progetti diversi. Non esporre dashboard, DB o log; possono contenere dati sensibili. Nessuna rotazione credenziali.
+```
+ssh -N -L 8765:127.0.0.1:8765 -L 8080:127.0.0.1:8080 utente@IP_VPS
+```
+
+Dashboard: http://127.0.0.1:8765. Il collegamento Roving appare quando il file `~/.roving-office/endpoint.json` contiene URL e keycard locali. Nell'ufficio scegli la sorgente Codex e la scena `ai-software-house`. Non configurare contemporaneamente i hook del plugin per queste sessioni, altrimenti potresti avere duplicati. In caso di problemi, controlla il debuglog di Roving Office e gli eventi ricevuti, non solo il movimento degli avatar.
+
+## Gestione e sicurezza
+
+- Demo e live hanno database separati in `~/.local/share/ai-software-house/{demo,live}`. Il prototipo v0.3 non è migrato automaticamente.
+- Il controller è progettato per un solo operatore con accesso SSH, non per un server multiutente pubblico. Nessun sistema di login web indipendente: il tunnel è il perimetro di accesso; altri utenti locali della VPS potrebbero raggiungere loopback. Usa una VPS dedicata, non esporre via reverse proxy pubblico.
+- Il runner chiede `workspace-write`, rete dei comandi disabilitata e nessuna elevazione automatica; non usare `danger-full-access`. I checkout separati non sono una sandbox di sicurezza completa. Usa solo repository affidabili e nessun segreto di produzione sul server. Controlla configurazioni Codex, MCP, plugin e permessi aziendali. I log locali possono contenere dati sensibili. Nessuna garanzia che tutti i segreti siano filtrati da ogni output.
+- Se il sandbox Linux o i vincoli amministrativi impediscono l'esecuzione, correggere la configurazione secondo la documentazione ufficiale, senza disattivare le protezioni.
+- Niente esecuzione automatica del codice prodotto come server pubblico. La preview mostra struttura testuale HTML; per applicazioni reali serve un ambiente di staging segregato. Non utilizzare dati clienti in fase di prova.
+- GitHub: HTTPS pubblico o SSH con accesso al repo già configurato (preferibilmente una chiave dedicata con privilegi minimi). Le credenziali non si inseriscono nell'URL. Il controller disabilita configurazione Git globale e hook; HTTPS privato con credential helper non è previsto. Per push esplicito eseguito dall'operatore, dopo approvazione:
+
+```
+python3 office.py --mode live publish --project 1
+```
+
+  Ispeziona il branch e apri una pull request manualmente. Il commit approvato viene controllato nuovamente prima del push. Un progetto locale può essere esportato in ZIP (controlla eventuali segreti **tracciati** prima di condividere).
+- Backup: ferma il servizio `ai-house`, salva la directory dati, poi riavvia. I checkout e log sono mantenuti e crescono; monitorare lo spazio disco, pulizia manuale dopo backup. Per consultare i log: `journalctl --user -u ai-house -u ai-roving` e `runs/<run_id>/events.jsonl`/`stderr.log`.
+- Pausa agente: impedisce nuovi incarichi; non interrompe quello in corso. Stop del servizio interrompe i processi live, conservando i checkout. Se crash durante merge o salvataggio, verificare stato Git e database prima di ripetere l'incarico.
+
+## Collaudo eseguito e accettazione finale
+
+`TEST-RESULTS.txt` contiene i risultati dei test locali. `python3 -m unittest discover -s tests -v` ripete i test senza servizi esterni; `node --check web/app.js` e `bash -n setup.sh` controllano la sintassi. Test eseguiti con Python 3.13, Git 2.47 e Node 22 per la sola sintassi JS; Roving Office richiede Node 24 o superiore.
+
+Restano obbligatori prima di chiamare il prodotto v1.0: avvio su Ubuntu 24.04 con systemd, verifica sandbox e CLI Codex reale; un progetto live con 3 sessioni simultanee; verifica HTTP AOP e avatar sul server Roving reale; interruzione e ripresa autentica dopo un limite; prova clone/push autorizzata su repo di test; verifica della sicurezza sul server. In questo ambiente `codex` non è installato e `git ls-remote` verso GitHub non riesce a risolvere il dominio. Non sono stati verificati i servizi systemd sul server finale né le credenziali reali. Non è stata installata la tua VPS.
+
+Fonti tecniche:
+- https://developers.openai.com/blog/eval-skills
+- https://therovingoffice.com/docs/developer/protocol/aop-spec.html
+- https://therovingoffice.com/docs/developer/developing.html
+- https://github.com/atlassian-labs/roving-office
+- https://github.com/openai/symphony
+- https://openai.com/policies/services-agreement/

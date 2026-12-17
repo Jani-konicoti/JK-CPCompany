@@ -1,0 +1,26 @@
+test_agent_pause (test_office.OfficeTests.test_agent_pause) ... ok
+test_bridge_envelope_no_prompt (test_office.OfficeTests.test_bridge_envelope_no_prompt) ... ok
+test_bridge_rejects_nonlocal (test_office.OfficeTests.test_bridge_rejects_nonlocal) ... ok
+test_conflict_blocks_and_clean (test_office.OfficeTests.test_conflict_blocks_and_clean) ... ok
+test_event_translation_redacts_commands (test_office.OfficeTests.test_event_translation_redacts_commands) ... ok
+test_fake_codex_quota_subprocess (test_office.OfficeTests.test_fake_codex_quota_subprocess) ... ok
+test_fake_codex_subprocess (test_office.OfficeTests.test_fake_codex_subprocess) ... ok
+test_full_workflow_and_approval (test_office.OfficeTests.test_full_workflow_and_approval) ... ok
+test_git_url_validation (test_office.OfficeTests.test_git_url_validation) ... ok
+test_http_and_csrf (test_office.OfficeTests.test_http_and_csrf) ... ok
+test_invalid_plan_does_not_schedule (test_office.OfficeTests.test_invalid_plan_does_not_schedule) ... ok
+test_mode_separation (test_office.OfficeTests.test_mode_separation) ... ok
+test_no_duplicate_claim (test_office.OfficeTests.test_no_duplicate_claim) ... ok
+test_no_work_before_plan (test_office.OfficeTests.test_no_work_before_plan) ... ok
+test_preview_removes_active_content (test_office.OfficeTests.test_preview_removes_active_content) ... ok
+test_publish_requires_approval (test_office.OfficeTests.test_publish_requires_approval) ... ok
+test_quota_shared_and_resume (test_office.OfficeTests.test_quota_shared_and_resume) ... ok
+test_recover_preserves_workspace (test_office.OfficeTests.test_recover_preserves_workspace) ... ok
+test_review_fail_creates_repair (test_office.OfficeTests.test_review_fail_creates_repair) ... ok
+test_scheduled_resume (test_office.OfficeTests.test_scheduled_resume) ... ok
+test_worker_end_to_end (test_office.OfficeTests.test_worker_end_to_end) ... ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 9.527s
+
+OK

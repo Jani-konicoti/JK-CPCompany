@@ -1,9 +1,0 @@
-[Unit]
-Description=Private AI Software House dashboard
-[Service]
-WorkingDirectory=%h/ai-office-v3
-ExecStart=/usr/bin/python3 %h/ai-office-v3/office.py serve
-Restart=on-failure
-UMask=0077
-[Install]
-WantedBy=default.target
