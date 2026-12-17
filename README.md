@@ -1,11 +1,11 @@
-# AI Software House — RC3
+# AI Software House — RC4
 
-Controller privato per una VPS Ubuntu 24.04, 4 vCPU, 8 GB RAM. Interfaccia italiana, tre identità virtuali e integrazione con Roving Office attraverso AOP. **Release candidate locale, non una v1.0 collaudata in produzione.** Nessun account o VPS viene configurato automaticamente da ChatGPT.
+Controller privato per una VPS Ubuntu 24.04, 4 vCPU, 8 GB RAM. Interfaccia italiana, tre identità virtuali iniziali (fino a otto profili) e integrazione con Roving Office attraverso AOP. **Release candidate locale, non una v1.0 collaudata in produzione.** Nessun account o VPS viene configurato automaticamente da ChatGPT.
 
 ## Funzioni
 
 - Creazione di più progetti da un obiettivo, anche da un repository GitHub esistente.
-- Alex elabora un piano strutturato, con 1–3 incarichi. Tre worker indipendenti eseguono gli incarichi compatibili in parallelo; un worker per ruolo.
+- Alex elabora un piano strutturato, con 1–3 incarichi. Fino a tre worker indipendenti eseguono gli incarichi compatibili in parallelo; un incarico attivo per profilo.
 - Clone Git separato per ogni incarico, merge locale serializzato, blocco e conservazione della bozza in caso di conflitto.
 - Sam esamina il codice integrato. Esito negativo: fino a due cicli di riparazione e nuova revisione. Esito positivo: attesa approvazione umana del commit. Il risultato del reviewer è una valutazione AI, non una certificazione di correttezza.
 - Database SQLite persistente: stato, dipendenze, eventi, risultati, approvazioni. Documenti PLAN e REVIEW richiesti agli agenti; i riepiloghi e i commit sono memorizzati anche se le sessioni finiscono.
@@ -34,7 +34,7 @@ Il controller sostituisce Symphony per questo workflow. Non è una implementazio
 
 Prerequisiti: utente Linux dedicato non root, Python 3.12+, Git, Node.js >=24, npm, systemd user, accesso SSH, spazio per i checkout e log. Per live serve Codex CLI ufficiale autenticato **con un unico utente autorizzato**, con workspace Business consentito. Gli account dello stesso utente non vengono alternati per superare le quote. Il controller non usa API key a pagamento per conto proprio; eventuali crediti e restrizioni dipendono dal piano e dalle impostazioni dell'organizzazione.
 
-Estrarre l'archivio in `~/ai-software-house-rc3`. Dopo aver verificato il codice e installato i prerequisiti:
+Estrarre l'archivio in `~/ai-software-house-rc4`. Dopo aver verificato il codice e installato i prerequisiti:
 
 ```
 bash setup.sh demo
@@ -100,7 +100,7 @@ Nessuna notifica Telegram, bot, webhook o servizio esterno è integrato. Le oper
 - **Mostra ufficio 3D** tenta di incorporare il Roving Office upstream dalla porta 8080. Se upstream vieta l'iframe o richiede funzionalità non concesse dalla sandbox, rimane il collegamento esterno ufficiale. L'integrazione visiva effettiva non è ancora collaudata. Gli eventi AOP e le animazioni rimangono gestiti dal bridge già presente in RC2.
 - **Configura collaudo** invia il profilo indipendente con autenticazione e token CSRF. **Pubblica branch GitHub** richiede conferma esplicita e commit già approvato; nessun merge o pull request automatico.
 
-La RC3 implementa questi componenti ma non ha eseguito Podman reale, Roving Office o Codex autenticato. I test HTTP utilizzano un backend sostitutivo. Il test browser facoltativo `python3 tools/browser_smoke.py` richiede Playwright e Chromium locali; nell'ambiente di preparazione la navigazione a loopback è stata bloccata dalla policy del browser (`ERR_BLOCKED_BY_ADMINISTRATOR`), quindi non è superato. Non disattivare tale policy. Ripeterlo in un ambiente autorizzato.
+La RC3 ha introdotto questi componenti ma non ha eseguito Podman reale, Roving Office o Codex autenticato. I test HTTP utilizzano un backend sostitutivo. Il test browser facoltativo `python3 tools/browser_smoke.py` richiede Playwright e Chromium locali; nell'ambiente di preparazione la navigazione a loopback è stata bloccata dalla policy del browser (`ERR_BLOCKED_BY_ADMINISTRATOR`), quindi non è superato. Non disattivare tale policy. Ripeterlo in un ambiente autorizzato.
 
 ## Collaudo eseguito e accettazione finale
 
@@ -117,3 +117,18 @@ Fonti tecniche:
 - https://openai.com/policies/services-agreement/
 
 - https://docs.podman.io/en/latest/markdown/podman-run.1.html
+
+
+## RC4 — gestione aziendale
+
+- **Profili:** modifica nome e specializzazione dei dipendenti oppure aggiungi profili fino a 8 totali. Max 3 incarichi simultanei e una sola autenticazione Codex. Alex conserva la pianificazione iniziale, Sam la revisione e Max le correzioni automatiche; i profili aggiuntivi possono essere scelti dal planner per lo sviluppo o contattati in chat. La pausa impedisce nuovi incarichi, non interrompe quello in corso. Non sono nuovi account o quote. Niente rimozione profili per preservare la cronologia.
+- **Chat interna:** seleziona un progetto e un agente, invia una domanda. È un incarico nella stessa coda e può consumare quota in live. Il runner richiede sandbox read-only, non integra il checkout della chat e non modifica il flusso di approvazione. Le ultime cinque risposte della stessa conversazione entrano nel contesto, troncate per dimensione. Il DB conserva i messaggi; la UI mostra quelli compresi negli ultimi 300 task globali. In demo la risposta è esplicitamente fittizia. Non è una chat push in tempo reale, non invia notifiche Telegram o esterne.
+- **Supervisione operativa:** pannello deterministico (non una quarta AI) per rilevare task bloccati, quote, agenti in pausa con incarichi in coda e progetti in attesa di intervento/approvazione. Non modifica da solo le autorizzazioni o le quote.
+- **Versioni:** cronologia degli ultimi 40 commit. Per un progetto in revisione o approvato senza task di sviluppo aperti, puoi ripristinare il contenuto di un commit antenato creando un nuovo commit; niente reset o force-push. L'approvazione e il collaudo precedenti vengono invalidati, viene accodata una nuova revisione. Il ripristino non equivale a deploy e non ripristina dati di applicazioni esterne.
+- **Backup:** manuale dalla dashboard o giornaliero opt-in quando i worker sono inattivi; il controller rifiuta il backup mentre sono in corso incarichi. Usa SQLite Backup API e bundle della branch integrata; verifica i bundle prima di pubblicare l'archivio. Limite 100 MiB, sette archivi locali, download privato. Esclude checkout delle bozze, log, file non tracciati, password dashboard e credenziali. Il contenuto tracciato e i testi del DB possono essere riservati: custodire e trasferire gli archivi in modo sicuro. Il backup locale non protegge da perdita dell'intera VPS: scarica copie su un altro dispositivo. Non sostituisce un backup completo del server.
+- **Recupero backup:** da un archivio creato dal tuo controller, `python3 tools/restore_backup.py ARCHIVIO.zip NUOVA_CARTELLA --trusted-backup`. Non sovrascrive una cartella esistente, verifica l'integrità SQLite, confronta i commit Git col manifest, rimuove i riferimenti alle bozze mancanti e disattiva il backup automatico nel nuovo archivio. Il recupero non installa o avvia servizi; ripartire con `--data NUOVA_CARTELLA` e la modalità corretta solo dopo aver verificato il contenuto. Non usare archivi di terzi. I repository sono ripristinati localmente; il remote GitHub rimane nel database del progetto. Le credenziali vanno configurate separatamente.
+- **Mobile:** layout a singola colonna e controlli più grandi su schermi piccoli, focus visibile. Verificata la sintassi JS, non l'interazione visiva in un browser reale.
+
+La RC4 migra le colonne dei profili e le tabelle backup del DB RC3 quando riapre la stessa directory dati. Prima di un futuro aggiornamento effettuare comunque un backup offline completo. I test unitari includono una simulazione di recupero in nuova directory. Rimangono i collaudi reali elencati sopra, inclusi Codex, Roving Office, Podman e GitHub. Nessun servizio esterno è stato configurato.
+
+Nuovo tentativo browser RC4: Chromium non parte perché il processo di collaudo gira come root con sandbox abilitata. Non è stato disabilitato il sandbox. Vedi `BROWSER-RESULTS.txt`; il risultato non è incluso nei 61 test unitari/HTTP. Ripetere come utente non root in ambiente autorizzato.

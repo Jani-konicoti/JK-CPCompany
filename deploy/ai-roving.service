@@ -2,8 +2,8 @@
 Description=The Roving Office private receiver
 [Service]
 Type=simple
-WorkingDirectory=%h/ai-software-house-rc3/roving-office
-EnvironmentFile=%h/ai-software-house-rc3/runtime.env
+WorkingDirectory=%h/ai-software-house-rc4/roving-office
+EnvironmentFile=%h/ai-software-house-rc4/runtime.env
 Environment=HOST=127.0.0.1
 ExecStart=/usr/bin/env node server.cjs 8080 --publish
 Restart=on-failure

@@ -44,12 +44,26 @@ test_requires_review_or_approved (test_rc3.RC3Tests.test_requires_review_or_appr
 test_single_preview (test_rc3.RC3Tests.test_single_preview) ... ok
 test_snapshot_and_stop (test_rc3.RC3Tests.test_snapshot_and_stop) ... ok
 test_start_failure_cleans_snapshot (test_rc3.RC3Tests.test_start_failure_cleans_snapshot) ... ok
+test_backup_automatic_and_retention (test_rc4.RC4Tests.test_backup_automatic_and_retention) ... ok
+test_backup_busy_and_download_validation (test_rc4.RC4Tests.test_backup_busy_and_download_validation) ... ok
+test_backup_integrity (test_rc4.RC4Tests.test_backup_integrity) ... ok
+test_backup_restore_to_new_directory (test_rc4.RC4Tests.test_backup_restore_to_new_directory) ... ok
+test_chat_after_approval_does_not_change_git (test_rc4.RC4Tests.test_chat_after_approval_does_not_change_git) ... ok
+test_chat_does_not_merge_even_if_runner_writes (test_rc4.RC4Tests.test_chat_does_not_merge_even_if_runner_writes) ... ok
+test_chat_validations (test_rc4.RC4Tests.test_chat_validations) ... ok
+test_concurrency_cap (test_rc4.RC4Tests.test_concurrency_cap) ... ok
+test_dashboard_management_api (test_rc4.RC4Tests.test_dashboard_management_api) ... ok
+test_profile_limit (test_rc4.RC4Tests.test_profile_limit) ... ok
+test_profile_persists_and_schema (test_rc4.RC4Tests.test_profile_persists_and_schema) ... ok
+test_restore_preserves_history_and_revokes_approval (test_rc4.RC4Tests.test_restore_preserves_history_and_revokes_approval) ... ok
+test_restore_rejects_extra_files (test_rc4.RC4Tests.test_restore_rejects_extra_files) ... ok
+test_restore_requires_review_and_valid_sha (test_rc4.RC4Tests.test_restore_requires_review_and_valid_sha) ... ok
+test_supervisor (test_rc4.RC4Tests.test_supervisor) ... ok
 
 ----------------------------------------------------------------------
-Ran 46 tests in 12.957s
+Ran 61 tests in 14.519s
 
 OK
 
-Controlli sintattici JS e bash: OK.
-Browser smoke: NON SUPERATO (ERR_BLOCKED_BY_ADMINISTRATOR, navigazione loopback bloccata dalla policy).
-Podman reale, Codex autenticato, GitHub remoto, Roving Office upstream: NON COLLAUDATI.
+Syntax checks: node --check web/app.js, bash -n setup.sh, Python compilation: PASS.
+Browser smoke exit: 1 (see BROWSER-RESULTS.txt; not counted in 61 tests).
