@@ -19,8 +19,25 @@ test_recover_preserves_workspace (test_office.OfficeTests.test_recover_preserves
 test_review_fail_creates_repair (test_office.OfficeTests.test_review_fail_creates_repair) ... ok
 test_scheduled_resume (test_office.OfficeTests.test_scheduled_resume) ... ok
 test_worker_end_to_end (test_office.OfficeTests.test_worker_end_to_end) ... ok
+test_blocked_task_keeps_draft (test_rc2.RC2Tests.test_blocked_task_keeps_draft) ... ok
+test_bridge_invalid_config (test_rc2.RC2Tests.test_bridge_invalid_config) ... ok
+test_changed_commit_requires_recheck (test_rc2.RC2Tests.test_changed_commit_requires_recheck) ... ok
+test_container_flags (test_rc2.RC2Tests.test_container_flags) ... ok
+test_failed_check_blocks (test_rc2.RC2Tests.test_failed_check_blocks) ... ok
+test_live_http_auth (test_rc2.RC2Tests.test_live_http_auth) ... ok
+test_no_live_approval_without_check (test_rc2.RC2Tests.test_no_live_approval_without_check) ... ok
+test_oversize_event_does_not_hide_following (test_rc2.RC2Tests.test_oversize_event_does_not_hide_following) ... ok
+test_passed_check_approves_exact_commit (test_rc2.RC2Tests.test_passed_check_approves_exact_commit) ... ok
+test_profile_requires_digest_and_array (test_rc2.RC2Tests.test_profile_requires_digest_and_array) ... ok
+test_snapshot_only_tracked (test_rc2.RC2Tests.test_snapshot_only_tracked) ... ok
+test_snapshot_rejects_symlink (test_rc2.RC2Tests.test_snapshot_rejects_symlink) ... ok
 
 ----------------------------------------------------------------------
-Ran 21 tests in 9.527s
+Ran 33 tests in 9.937s
 
 OK
+
+Syntax checks: node --check web/app.js; bash -n setup.sh (passed).
+Scope: local tests, simulated Codex/Podman runners; HTTP auth tested on loopback.
+Not tested: real Codex account, upstream Roving Office, real rootless Podman,
+remote GitHub, Ubuntu systemd, dynamic application staging.

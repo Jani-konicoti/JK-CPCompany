@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Private single-user software-house controller. Python stdlib only."""
-import argparse, concurrent.futures, contextlib, datetime, fcntl, json, os, re, secrets, shutil, signal, sqlite3, subprocess, threading, time, urllib.parse, urllib.request, uuid, zipfile, io
+import base64, hmac, argparse, concurrent.futures, contextlib, datetime, fcntl, json, os, re, secrets, shutil, signal, sqlite3, subprocess, threading, time, urllib.parse, urllib.request, uuid, zipfile, io
 from pathlib import Path
 from html.parser import HTMLParser
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import quality
 
 ROOT=Path(__file__).resolve().parent
 AGENTS={'alex':('Alex Architect','Architetto','#9875db'),'max':('Max Developer','Sviluppatore','#468bd4'),'sam':('Sam Reviewer','Tester','#43a883')}
@@ -50,14 +51,14 @@ class Bridge:
             x=json.loads(Path(self.endpoint).read_text()); u=urllib.parse.urlparse(x['url'])
             if u.scheme!='http' or u.hostname not in ('127.0.0.1','localhost') or u.username or u.password or not u.path.endswith('/events') or u.port!=8080: return None
             return x
-        except (OSError,ValueError,KeyError): return None
+        except (OSError,ValueError,KeyError,TypeError,AttributeError): return None
     def url(self):
         x=self.config()
         if x and re.fullmatch(r'[A-Za-z0-9-]{1,30}',x.get('keycard','')): return 'http://127.0.0.1:8080/office/'+x['keycard']+'/'
         return None
     def emit(self,task,sid,typ,payload):
         x=self.config()
-        if not x:return False
+        if not x or not isinstance(x.get('token'),str) or not x['token']:return False
         name,_,color=AGENTS[task['agent']]
         e={'aop':'0.2','id':str(uuid.uuid4()),'ts':datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z'),'type':typ,'harness':{'name':'codex-cli','variant':'cli'},'session':{'id':sid,'kind':'main','actor':name,'actor_color':color},'project':{'id':'office-'+str(task['project_id']),'scene':'ai-software-house'},'payload':payload}
         try:
@@ -82,7 +83,8 @@ class Office:
             CREATE TABLE IF NOT EXISTS deps(task INTEGER REFERENCES tasks(id),parent INTEGER REFERENCES tasks(id),PRIMARY KEY(task,parent));
             CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY,paused INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,project_id INTEGER,task_id INTEGER,created REAL NOT NULL,message TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);''')
+            CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS checks(project_id INTEGER PRIMARY KEY REFERENCES projects(id),sha TEXT NOT NULL,image TEXT NOT NULL,argv TEXT NOT NULL,passed INTEGER NOT NULL,log TEXT NOT NULL,created REAL NOT NULL);''')
             if 'resume_draft' not in {r[1] for r in c.execute('PRAGMA table_info(tasks)')}:c.execute('ALTER TABLE tasks ADD COLUMN resume_draft INTEGER NOT NULL DEFAULT 0')
             c.executemany('INSERT OR IGNORE INTO agents(id) VALUES (?)',[(a,) for a in AGENTS]);c.execute("INSERT OR IGNORE INTO settings VALUES ('quota','0')"); c.execute("INSERT OR IGNORE INTO settings VALUES ('mode',?)",(mode,))
             if c.execute("SELECT value FROM settings WHERE key='mode'").fetchone()[0]!=mode:raise ValueError('Database di modalità diversa: usa una cartella separata per demo e live')
@@ -123,7 +125,7 @@ class Office:
         with self.db() as c:
             tasks=[dict(r) for r in c.execute('SELECT * FROM tasks ORDER BY id DESC LIMIT 300')]
             for t in tasks:t['deps']=[r[0] for r in c.execute('SELECT parent FROM deps WHERE task=?',(t['id'],))]
-            return {'mode':self.mode,'office_url':self.bridge.url(),'quota':float(c.execute("SELECT value FROM settings WHERE key='quota'").fetchone()[0]),'agents':[dict(r,name=AGENTS[r['id']][0],role=AGENTS[r['id']][1]) for r in c.execute('SELECT * FROM agents')],'projects':[dict(r) for r in c.execute('SELECT * FROM projects ORDER BY id DESC')],'tasks':tasks,'events':[dict(r) for r in c.execute('SELECT * FROM events ORDER BY id DESC LIMIT 100')]}
+            return {'mode':self.mode,'office_url':self.bridge.url(),'quota':float(c.execute("SELECT value FROM settings WHERE key='quota'").fetchone()[0]),'agents':[dict(r,name=AGENTS[r['id']][0],role=AGENTS[r['id']][1]) for r in c.execute('SELECT * FROM agents')],'projects':[dict(r) for r in c.execute('SELECT * FROM projects ORDER BY id DESC')],'tasks':tasks,'checks':[dict(r) for r in c.execute('SELECT project_id,sha,passed,created FROM checks')],'events':[dict(r) for r in c.execute('SELECT * FROM events ORDER BY id DESC LIMIT 100')]}
     def claim(self,agent):
         with self.db() as c:
             c.execute('BEGIN IMMEDIATE')
@@ -156,9 +158,24 @@ class Office:
             r=c.execute('SELECT * FROM tasks WHERE id=?',(id,)).fetchone()
             if not r or r['status']!='blocked':raise ValueError('Task non bloccato; per la quota usa Riprendi coda')
             c.execute("UPDATE tasks SET status='queued',resume_draft=? WHERE id=?",(r['resume_draft'] if draft is None else int(bool(draft)),id));self.event(c,'Nuovo tentativo (workspace precedente conservato)',r['project_id'],id)
+    def check(self,p,image,argv):
+        quality.validate_profile(image,argv)
+        with self.git_lock(),self.db() as c:
+            r=c.execute('SELECT status FROM projects WHERE id=?',(p,)).fetchone()
+            if not r or r['status']!='review':raise ValueError('Serve un progetto in revisione')
+            sha=git(self.repo(p),'rev-parse','HEAD')
+            c.execute('DELETE FROM checks WHERE project_id=?',(p,))
+        result=quality.verify(self.repo(p),sha,image,argv)
+        with self.git_lock(),self.db() as c:
+            if git(self.repo(p),'rev-parse','HEAD')!=sha:raise ValueError('Commit cambiato durante il collaudo')
+            c.execute('INSERT OR REPLACE INTO checks VALUES (?,?,?,?,?,?,?)',(p,sha,image,json.dumps(argv),int(result['passed']),result['log'],now()))
+            self.event(c,'Collaudo indipendente '+('superato' if result['passed'] else 'fallito'),p)
+        return result
     def approve(self,p):
         with self.git_lock(),self.db() as c:
-            sha=git(self.repo(p),'rev-parse','HEAD'); r=c.execute("UPDATE projects SET status='approved',approved_sha=? WHERE id=? AND status='review'",(sha,p))
+            sha=git(self.repo(p),'rev-parse','HEAD')
+            if self.mode=='live' and not c.execute('SELECT 1 FROM checks WHERE project_id=? AND sha=? AND passed=1',(p,sha)).fetchone():raise ValueError('Serve un collaudo indipendente riuscito sul commit attuale')
+            r=c.execute("UPDATE projects SET status='approved',approved_sha=? WHERE id=? AND status='review'",(sha,p))
             if r.rowcount!=1:raise ValueError('Progetto non in revisione')
             self.event(c,'Approvazione umana del commit '+sha[:12],p)
     def workspace(self,t):
@@ -235,7 +252,13 @@ class Office:
                 f.seek(offset)
                 for _ in range(500):
                     line=f.readline(1024*1024)
-                    if not line or not line.endswith(b'\n'):break
+                    if not line:break
+                    if not line.endswith(b'\n'):
+                        if len(line)==1024*1024:
+                            # Discard oversized complete records, without parsing or leaking them.
+                            while line and not line.endswith(b'\n'):line=f.readline(1024*1024)
+                            if line:offset=f.tell();continue
+                        break
                     offset=f.tell()
                     try:e=json.loads(line);item=e.get('item',{});kind=item.get('type');ident=item.get('id');typ=e.get('type')
                     except (ValueError,AttributeError):continue
@@ -256,6 +279,7 @@ class Office:
         if kind=='plan' and (v!='done' or not tasks):raise ValueError('Piano non valido')
         if kind=='qa' and v not in ('pass','fail'):raise ValueError('Verdetto QA non valido')
         if kind!='plan' and tasks:raise ValueError('Task imprevisti')
+        if kind in ('build','repair') and v not in ('done','fail'):raise ValueError('Verdetto implementazione non valido')
         for x in tasks:
             if x['agent'] not in AGENTS:raise ValueError('Ruolo non valido')
             cleantext(x['title'],150);cleantext(x['instruction'],5000)
@@ -299,6 +323,7 @@ class Office:
             c.execute('BEGIN IMMEDIATE');row=c.execute('SELECT status,run_id FROM tasks WHERE id=?',(id,)).fetchone()
             if not row or row['status']!='running' or row['run_id']!=t['run_id']:return
             c.execute('UPDATE tasks SET status=?,result=?,commit_sha=? WHERE id=?',(status,summary,sha,id));self.event(c,f'{t["title"]}: {status}',p,id)
+            if status=='blocked':c.execute('UPDATE tasks SET resume_draft=1 WHERE id=?',(id,))
             if status=='quota':c.execute("UPDATE tasks SET resume_draft=1 WHERE id=?",(id,));c.execute("UPDATE settings SET value='-1' WHERE key='quota'");self.event(c,'Limite condiviso: nuove partenze sospese',p,id)
             if status!='done':return
             if t['kind']=='plan':
@@ -350,7 +375,18 @@ class Office:
 
 class Server(ThreadingHTTPServer):
     daemon_threads=True
-    def __init__(self,office,port=PORT):self.office=office;self.token=secrets.token_urlsafe(32);super().__init__(('127.0.0.1',port),Handler)
+    def __init__(self,office,port=PORT):
+        self.office=office;self.token=secrets.token_urlsafe(32);self.password=None
+        if office.mode=='live':
+            path=office.data/'dashboard-password'
+            try:
+                fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+                with os.fdopen(fd,'w') as f:f.write(secrets.token_urlsafe(32)+'\n')
+            except FileExistsError:pass
+            if path.is_symlink() or path.stat().st_mode&0o077:raise RuntimeError('File password non privato')
+            self.password=path.read_text().strip()
+            if len(self.password)<24:raise RuntimeError('Password dashboard troppo corta')
+        super().__init__(('127.0.0.1',port),Handler)
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def send(self,status,data,ctype='application/json',extra=None):
@@ -360,8 +396,16 @@ class Handler(BaseHTTPRequestHandler):
         for k,v in (extra or {}).items():self.send_header(k,v)
         self.end_headers();self.wfile.write(data)
     def trusted(self):return self.headers.get('Host') in [f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}']
+    def authenticated(self):
+        if self.server.password is None:return True
+        expected='Basic '+base64.b64encode(('office:'+self.server.password).encode()).decode()
+        return hmac.compare_digest(self.headers.get('Authorization','').encode(),expected.encode())
+    def authorize(self):
+        if not self.trusted():self.send(403,{'error':'Host non valido'});return False
+        if not self.authenticated():self.send(401,{'error':'Autenticazione richiesta'},extra={'WWW-Authenticate':'Basic realm="AI Software House"'});return False
+        return True
     def do_GET(self):
-        if not self.trusted():return self.send(403,{'error':'Host non valido'})
+        if not self.authorize():return
         try:
             if self.path=='/api/state':return self.send(200,{**self.server.office.state(),'csrf':self.server.token})
             if self.path in ('/','/app.js','/style.css'):
@@ -374,6 +418,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404,{'error':'Non trovato'})
         except Exception as e:self.send(400,{'error':str(e)[:300]})
     def do_POST(self):
+        if not self.authorize():return
         if not self.trusted() or self.path!='/api/action' or self.headers.get('Origin')!='http://'+self.headers.get('Host','') or self.headers.get('X-Office-CSRF')!=self.server.token or self.headers.get('Content-Type')!='application/json':return self.send(403,{'error':'Richiesta non autorizzata'})
         try:
             n=int(self.headers.get('Content-Length','0'))
@@ -389,7 +434,10 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:self.send(400,{'error':str(e)[:300]})
 
 def main():
-    os.umask(0o077);p=argparse.ArgumentParser();p.add_argument('--data');p.add_argument('--mode',choices=['demo','live'],default='demo');p.add_argument('command',choices=['all','serve','worker','publish']);p.add_argument('--project',type=int);a=p.parse_args();o=Office(a.data or Path.home()/'.local/share/ai-software-house'/a.mode,a.mode)
+    os.umask(0o077);p=argparse.ArgumentParser();p.add_argument('--data');p.add_argument('--mode',choices=['demo','live'],default='demo');p.add_argument('command',choices=['all','serve','worker','publish','check']);p.add_argument('--project',type=int);p.add_argument('--image');p.add_argument('--argv');a=p.parse_args();o=Office(a.data or Path.home()/'.local/share/ai-software-house'/a.mode,a.mode)
+    if a.command=='check':
+        if not a.project or not a.image or not a.argv:raise SystemExit('Specificare --project, --image e --argv (array JSON)')
+        result=o.check(a.project,a.image,json.loads(a.argv));print(result['log']);raise SystemExit(0 if result['passed'] else 1)
     if a.command=='publish':
         if a.mode!='live' or not a.project:raise SystemExit('Specificare --mode live --project ID')
         print(o.publish(a.project));return

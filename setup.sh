@@ -6,7 +6,8 @@ mode=${1:-demo}
 [[ $mode == demo || $mode == live ]] || { echo 'Uso: bash setup.sh [demo|live]'; exit 2; }
 [[ $(id -u) != 0 ]] || { echo 'Usare un utente Linux dedicato, non root.'; exit 1; }
 root=$(cd "$(dirname "$0")" && pwd)
-[[ $root == "$HOME/ai-software-house-rc1" ]] || { echo 'Estrarre il pacchetto in ~/ai-software-house-rc1'; exit 1; }
+cd "$root"
+[[ $root == "$HOME/ai-software-house-rc2" ]] || { echo 'Estrarre il pacchetto in ~/ai-software-house-rc2'; exit 1; }
 for c in python3 git node npm systemctl; do command -v "$c" >/dev/null || { echo "Manca $c"; exit 1; }; done
 node -e 'if (+process.versions.node.split(".")[0]<24) process.exit(1)' || { echo 'Serve Node.js >=24'; exit 1; }
 python3 -m unittest discover -s tests -v

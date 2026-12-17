@@ -1,4 +1,4 @@
-# AI Software House — RC1
+# AI Software House — RC2
 
 Controller privato per una VPS Ubuntu 24.04, 4 vCPU, 8 GB RAM. Interfaccia italiana, tre identità virtuali e integrazione con Roving Office attraverso AOP. **Release candidate locale, non una v1.0 collaudata in produzione.** Nessun account o VPS viene configurato automaticamente da ChatGPT.
 
@@ -34,7 +34,7 @@ Il controller sostituisce Symphony per questo workflow. Non è una implementazio
 
 Prerequisiti: utente Linux dedicato non root, Python 3.12+, Git, Node.js >=24, npm, systemd user, accesso SSH, spazio per i checkout e log. Per live serve Codex CLI ufficiale autenticato **con un unico utente autorizzato**, con workspace Business consentito. Gli account dello stesso utente non vengono alternati per superare le quote. Il controller non usa API key a pagamento per conto proprio; eventuali crediti e restrizioni dipendono dal piano e dalle impostazioni dell'organizzazione.
 
-Estrarre l'archivio in `~/ai-software-house-rc1`. Dopo aver verificato il codice e installato i prerequisiti:
+Estrarre l'archivio in `~/ai-software-house-rc2`. Dopo aver verificato il codice e installato i prerequisiti:
 
 ```
 bash setup.sh demo
@@ -60,7 +60,7 @@ Dashboard: http://127.0.0.1:8765. Il collegamento Roving appare quando il file `
 ## Gestione e sicurezza
 
 - Demo e live hanno database separati in `~/.local/share/ai-software-house/{demo,live}`. Il prototipo v0.3 non è migrato automaticamente.
-- Il controller è progettato per un solo operatore con accesso SSH, non per un server multiutente pubblico. Nessun sistema di login web indipendente: il tunnel è il perimetro di accesso; altri utenti locali della VPS potrebbero raggiungere loopback. Usa una VPS dedicata, non esporre via reverse proxy pubblico.
+- Il controller è progettato per un solo operatore con accesso SSH, non per un server multiutente pubblico. In modalità live la dashboard richiede anche autenticazione HTTP Basic con password casuale generata al primo avvio, utente `office`. Leggi la password dal file `~/.local/share/ai-software-house/live/dashboard-password` (permessi 0600). Non inviare la password in chat. Il tunnel SSH rimane obbligatorio. La password protegge il controller, non il ricevitore Roving Office. Usa una VPS dedicata, non esporre via reverse proxy pubblico.
 - Il runner chiede `workspace-write`, rete dei comandi disabilitata e nessuna elevazione automatica; non usare `danger-full-access`. I checkout separati non sono una sandbox di sicurezza completa. Usa solo repository affidabili e nessun segreto di produzione sul server. Controlla configurazioni Codex, MCP, plugin e permessi aziendali. I log locali possono contenere dati sensibili. Nessuna garanzia che tutti i segreti siano filtrati da ogni output.
 - Se il sandbox Linux o i vincoli amministrativi impediscono l'esecuzione, correggere la configurazione secondo la documentazione ufficiale, senza disattivare le protezioni.
 - Niente esecuzione automatica del codice prodotto come server pubblico. La preview mostra struttura testuale HTML; per applicazioni reali serve un ambiente di staging segregato. Non utilizzare dati clienti in fase di prova.
@@ -74,11 +74,25 @@ python3 office.py --mode live publish --project 1
 - Backup: ferma il servizio `ai-house`, salva la directory dati, poi riavvia. I checkout e log sono mantenuti e crescono; monitorare lo spazio disco, pulizia manuale dopo backup. Per consultare i log: `journalctl --user -u ai-house -u ai-roving` e `runs/<run_id>/events.jsonl`/`stderr.log`.
 - Pausa agente: impedisce nuovi incarichi; non interrompe quello in corso. Stop del servizio interrompe i processi live, conservando i checkout. Se crash durante merge o salvataggio, verificare stato Git e database prima di ripetere l'incarico.
 
+## Collaudo indipendente dei software prodotti (RC2)
+
+In modalità live, l’approvazione è bloccata finché il commit corrente non supera un test indipendente dal verdetto dell’AI. La demo conserva il flusso precedente. Il risultato, il digest dell’immagine, il comando, il commit e il log sono registrati nel database. L’operatore sceglie il comando di test: non viene accettato un comando suggerito automaticamente dal modello. Per ora il profilo si avvia da CLI; la dashboard mostra il risultato.
+
+Serve Podman rootless configurato e un’immagine di test attendibile, già presente localmente e identificata tramite digest SHA256. Esempio schematico (sostituire immagine e digest con quelli effettivi):
+
+```
+python3 office.py --mode live check --project 1 \
+  --image 'REGISTRY/IMMAGINE@sha256:DIGEST_REALE' \
+  --argv '["python", "-m", "unittest", "discover", "-s", "tests"]'
+```
+
+Il runner esporta esclusivamente i file tracciati del commit, rifiuta link e percorsi speciali, esegue il comando in container senza rete, senza privilegi aggiunti, con filesystem in sola lettura, CPU, memoria, processi e tempo limitati. Non monta il database, Git, le credenziali o il socket Podman. Il profilo deve contenere già le dipendenze richieste e il test deve poter girare senza modificare i sorgenti. Non si tratta di una VM o di una garanzia contro ogni vulnerabilità; usare immagini affidabili e verificare la configurazione rootless. Podman non è disponibile nell’ambiente in cui è stato preparato il pacchetto: i test locali verificano costruzione del comando, esportazione, blocco delle approvazioni e registrazione tramite runner sostitutivo, non l’esecuzione container effettiva.
+
 ## Collaudo eseguito e accettazione finale
 
 `TEST-RESULTS.txt` contiene i risultati dei test locali. `python3 -m unittest discover -s tests -v` ripete i test senza servizi esterni; `node --check web/app.js` e `bash -n setup.sh` controllano la sintassi. Test eseguiti con Python 3.13, Git 2.47 e Node 22 per la sola sintassi JS; Roving Office richiede Node 24 o superiore.
 
-Restano obbligatori prima di chiamare il prodotto v1.0: avvio su Ubuntu 24.04 con systemd, verifica sandbox e CLI Codex reale; un progetto live con 3 sessioni simultanee; verifica HTTP AOP e avatar sul server Roving reale; interruzione e ripresa autentica dopo un limite; prova clone/push autorizzata su repo di test; verifica della sicurezza sul server. In questo ambiente `codex` non è installato e `git ls-remote` verso GitHub non riesce a risolvere il dominio. Non sono stati verificati i servizi systemd sul server finale né le credenziali reali. Non è stata installata la tua VPS.
+Restano obbligatori prima di chiamare il prodotto v1.0: avvio su Ubuntu 24.04 con systemd, verifica sandbox e CLI Codex reale; un progetto live con 3 sessioni simultanee; verifica HTTP AOP e avatar sul server Roving reale; interruzione e ripresa autentica dopo un limite; prova clone/push autorizzata su repo di test; verifica della sicurezza sul server, esecuzione reale del profilo Podman e anteprima dinamica (non inclusa). In questo ambiente `codex` non è installato e `git ls-remote` verso GitHub non riesce a risolvere il dominio. Non sono stati verificati i servizi systemd sul server finale né le credenziali reali. Non è stata installata la tua VPS.
 
 Fonti tecniche:
 - https://developers.openai.com/blog/eval-skills
@@ -87,3 +101,5 @@ Fonti tecniche:
 - https://github.com/atlassian-labs/roving-office
 - https://github.com/openai/symphony
 - https://openai.com/policies/services-agreement/
+
+- https://docs.podman.io/en/latest/markdown/podman-run.1.html
