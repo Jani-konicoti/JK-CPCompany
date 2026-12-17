@@ -1,0 +1,11 @@
+[Unit]
+Description=AI Software House dashboard
+After=network.target
+[Service]
+Type=simple
+WorkingDirectory=%h/ai-office-v2
+ExecStart=/usr/bin/python3 %h/ai-office-v2/office.py serve
+Restart=on-failure
+UMask=0077
+[Install]
+WantedBy=default.target
