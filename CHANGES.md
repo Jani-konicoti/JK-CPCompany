@@ -1,3 +1,12 @@
+# RC5 — modifiche rispetto a RC4
+
+- Avvio Compose con controller, worker Codex, Roving Office e runner Docker distinti.
+- Dipendenze applicative in immagini con versioni controllate, volumi persistenti, healthcheck, accesso locale e separazione della rete.
+- Collaudo indipendente e staging su job Docker dedicati, con canale Unix privato e socket dell'engine confinato al runner.
+- Ufficio privato Roving con keycard persistente e sorgente Codex configurata. Sandbox del worker verificabile senza autenticazione.
+- Suite offline, integrazione Docker/AOP, prova Chromium e workflow GitHub Actions di collaudo.
+- Contesto, architettura, decisioni e roadmap documentati in `docs/`. Il collaudo live con account autorizzato resta un passaggio di accettazione.
+
 # RC4 — modifiche rispetto a RC3
 
 - Chat per progetto/agente, persistente, in coda, senza merge dei file della conversazione.
