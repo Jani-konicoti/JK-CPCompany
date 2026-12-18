@@ -33,6 +33,25 @@ class OfficeTests(unittest.TestCase):
   p=self.plan();ta=self.o.claim('alex');tb=self.o.claim('max');ra,wa=self.o.workspace(ta);rb,wb=self.o.workspace(tb);(wa/'README.md').write_text('A\n');(wb/'README.md').write_text('B\n');self.o.integrate(ta,wa)
   with self.assertRaises(RuntimeError):self.o.integrate(tb,wb)
   self.assertEqual((self.o.repo(p)/'README.md').read_text(),'A\n');self.assertEqual(git(self.o.repo(p),'status','--porcelain'),'');self.assertEqual((wb/'README.md').read_text(),'B\n')
+ def test_blocked_parallel_build_retries_once_on_updated_base(self):
+  self.plan()
+  task=self.o.claim('sam')
+  _,work=self.o.workspace(task)
+  (work/'test_draft.txt').write_text('draft')
+  self.o.finish(task,'blocked',{'summary':'Checkout incompleto'},'')
+  self.task('alex')
+  self.o.retry_after_integration()
+  self.assertIsNone(self.o.claim('sam'))
+  self.task('max')
+  self.o.retry_after_integration()
+  second=self.o.claim('sam')
+  self.assertEqual(second['attempt'],2)
+  _,updated=self.o.workspace(second)
+  self.assertEqual((updated/'test_draft.txt').read_text(),'draft')
+  self.assertTrue((updated/'demo-max.txt').exists())
+  self.o.finish(second,'blocked',{'summary':'Difetto ancora presente'},'')
+  self.o.retry_after_integration()
+  self.assertIsNone(self.o.claim('sam'))
  def test_review_fail_creates_repair(self):
   p=self.plan()
   for a in AGENTS:self.task(a)
@@ -45,6 +64,20 @@ class OfficeTests(unittest.TestCase):
   with self.assertRaises(ValueError):self.o.approve(p)
  def test_bridge_rejects_nonlocal(self):
   f=Path(self.tmp.name)/'endpoint';f.write_text(json.dumps({'url':'https://example.com/events','token':'secret'}));b=Bridge(f);self.assertIsNone(b.config());self.assertFalse(b.emit({},'x','session.start',{}))
+ def test_live_avatar_survives_task_and_has_one_identity(self):
+  bridge=Bridge()
+  live=Office(Path(self.tmp.name)/'live','live',bridge=bridge,
+              runner=lambda *args:('done',{'summary':'Piano','verdict':'done','tasks':[
+                  {'title':'Build','instruction':'Implementa','agent':'max'}]}))
+  live.project('Demo','Prova presenza')
+  with patch.object(bridge,'emit',return_value=True) as emit:
+   live.staff_presence((),'session.heartbeat')
+   self.assertEqual(len(emit.call_args_list),3)
+   live.execute(live.claim('alex'),keep_avatar=True)
+   alex_events=[call.args[2] for call in emit.call_args_list if call.args[1]=='office-staff-alex']
+   self.assertEqual(alex_events,['session.heartbeat','session.start','turn.start','turn.end'])
+   live.staff_presence((),'session.end')
+   self.assertEqual(emit.call_args.args[2],'session.end')
  def test_bridge_envelope_no_prompt(self):
   f=Path(self.tmp.name)/'endpoint';f.write_text(json.dumps({'url':'http://127.0.0.1:8080/office/ABCDEFGH/aop/v0/events','token':'secret','keycard':'ABCDEFGH'}));b=Bridge(f)
   class Response:
@@ -87,7 +120,10 @@ class OfficeTests(unittest.TestCase):
  def test_fake_codex_subprocess(self):
   # Exercise the actual subprocess runner with a local deterministic CLI stand-in.
   root=Path(self.tmp.name);bin=root/'bin';bin.mkdir();fake=bin/'codex';fake.write_text("#!/usr/bin/env python3\nimport sys,json,pathlib\na=sys.argv;sys.stdin.read()\npathlib.Path(a[a.index('--output-last-message')+1]).write_text(json.dumps({'summary':'fake cli','verdict':'done','tasks':[{'title':'test','instruction':'build','agent':'max'}]}))\nprint(json.dumps({'type':'turn.completed'}),flush=True)\n");fake.chmod(0o700)
-  live=Office(root/'live','live');p=live.project('Mock','Test');t=live.claim('alex')
+  live=Office(root/'live','live');p=live.project('Mock','Test')
+  live.management.profile('alex','Alex','Planner','gpt-6.2-astra','high');t=live.claim('alex')
+  original=fake.read_text()
+  fake.write_text(original.replace('a=sys.argv;sys.stdin.read()', 'a=sys.argv;sys.stdin.read()\nassert a[a.index("--model")+1]=="gpt-6.2-astra"\nassert \'model_reasoning_effort="high"\' in a'))
   with patch.dict(os.environ,{'PATH':str(bin)+os.pathsep+os.environ['PATH']}):live.execute(t)
   self.assertEqual(live.state()['projects'][0]['status'],'working');self.assertEqual(len(live.state()['tasks']),3)
  def test_fake_codex_quota_subprocess(self):

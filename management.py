@@ -4,11 +4,18 @@ from pathlib import Path
 
 MAX_AGENTS=8
 MAX_BACKUP=100*1024*1024
+DEFAULT_MODEL='gpt-6.2-sol'
+DEFAULT_EFFORT='low'
+EFFORTS=('low','medium','high','xhigh','max','ultra')
 
 def migrate(c,defaults):
     cols={r[1] for r in c.execute('PRAGMA table_info(agents)')}
     for key in ('name','role','color'):
         if key not in cols:c.execute(f"ALTER TABLE agents ADD COLUMN {key} TEXT NOT NULL DEFAULT ''")
+    if 'model' not in cols:
+        c.execute(f"ALTER TABLE agents ADD COLUMN model TEXT NOT NULL DEFAULT '{DEFAULT_MODEL}'")
+    if 'reasoning_effort' not in cols:
+        c.execute(f"ALTER TABLE agents ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT '{DEFAULT_EFFORT}'")
     for id,(name,role,color) in defaults.items():
         c.execute("UPDATE agents SET name=?,role=?,color=? WHERE id=? AND name=''",(name,role,color,id))
     c.execute("INSERT OR IGNORE INTO settings VALUES ('auto_backup','0')")
@@ -25,15 +32,24 @@ class Management:
         with self.o.db() as c:return json.dumps([dict(r) for r in c.execute('SELECT id,name,role,paused FROM agents ORDER BY id')],ensure_ascii=False)
     def schema(self,base):
         s=copy.deepcopy(base);s['properties']['tasks']['items']['properties']['agent']['enum']=self.ids();return s
-    def profile(self,id,name,role):
+    def profile(self,id,name,role,model=None,reasoning_effort=None):
         name=self.cleantext(name,70);role=self.cleantext(role,200)
+        if model is not None:
+            model=self.cleantext(model,100)
+            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*',model):
+                raise ValueError('Identificativo modello non valido')
+        if reasoning_effort is not None and reasoning_effort not in EFFORTS:
+            raise ValueError('Livello di ragionamento non valido')
         with self.o.db() as c:
             c.execute('BEGIN IMMEDIATE')
             if id is None:
                 if c.execute('SELECT count(*) FROM agents').fetchone()[0]>=MAX_AGENTS:raise ValueError('Massimo 8 profili virtuali')
-                id='agent-'+uuid.uuid4().hex[:12];c.execute('INSERT INTO agents(id,name,role,color) VALUES (?,?,?,?)',(id,name,role,'#668899'))
+                id='agent-'+uuid.uuid4().hex[:12]
+                c.execute('INSERT INTO agents(id,name,role,color,model,reasoning_effort) VALUES (?,?,?,?,?,?)',
+                          (id,name,role,'#668899',model or DEFAULT_MODEL,reasoning_effort or DEFAULT_EFFORT))
             else:
-                if not c.execute('UPDATE agents SET name=?,role=? WHERE id=?',(name,role,id)).rowcount:raise ValueError('Agente inesistente')
+                if not c.execute('UPDATE agents SET name=?,role=?,model=coalesce(?,model),reasoning_effort=coalesce(?,reasoning_effort) WHERE id=?',
+                                 (name,role,model,reasoning_effort,id)).rowcount:raise ValueError('Agente inesistente')
             self.o.event(c,'Profilo aggiornato: '+name)
         return id
     def chat(self,p,agent,message):

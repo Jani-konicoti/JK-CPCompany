@@ -12,6 +12,21 @@ class RC4Tests(unittest.TestCase):
     def test_profile_limit(self):
         for i in range(5):self.o.management.profile(None,'Extra '+str(i),'Developer')
         with self.assertRaises(ValueError):self.o.management.profile(None,'Nono','Developer')
+    def test_agent_model_settings_migrate_and_are_captured_at_claim(self):
+        with self.o.db() as c:
+            c.execute('ALTER TABLE agents DROP COLUMN model')
+            c.execute('ALTER TABLE agents DROP COLUMN reasoning_effort')
+        office=Office(self.o.data)
+        default=next(a for a in office.state()['agents'] if a['id']=='sam')
+        self.assertEqual((default['model'],default['reasoning_effort']),('gpt-6.2-sol','low'))
+        office.management.profile('sam','Sam','Tester','gpt-6.2-astra','high')
+        office.management.profile('sam','Sam II','Tester')
+        office.management.chat(self.p,'sam','Stato?')
+        task=Office(self.o.data).claim('sam')
+        office.management.profile('sam','Sam II','Tester','gpt-6.2-sol','medium')
+        self.assertEqual((task['agent_model'],task['agent_effort']),('gpt-6.2-astra','high'))
+        with self.assertRaises(ValueError):
+            office.management.profile('sam','Sam II','Tester','--help','low')
     def test_concurrency_cap(self):
         a=self.o.management.profile(None,'Ada','Designer')
         for x in ('max','sam',a):self.o.management.chat(self.p,x,'Stato?')

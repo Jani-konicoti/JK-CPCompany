@@ -23,6 +23,8 @@ Usa l'indirizzo `127.0.0.1` per mantenere coerenti le origini di dashboard, ifra
 
 ## Modalità live
 
+Da **Ufficio operativo → Profili dei dipendenti virtuali** puoi scegliere modello e ragionamento per ogni agente. Il valore iniziale è GPT-6.2 Sol (`gpt-6.2-sol`) con Light (`low`). Usa identificativi e livelli disponibili nel tuo account Codex. Le modifiche si applicano dal prossimo incarico avviato.
+
 Imposta `OFFICE_MODE=live` in `.env`. Autentica un solo utente Codex autorizzato nel volume dedicato e avvia i servizi:
 
 ```sh
@@ -34,6 +36,10 @@ docker compose up -d --build --wait
 La dashboard richiede l'utente `office` e la password salvata al primo avvio. Per leggerla in un terminale privato usa `docker compose exec controller cat /data/live/dashboard-password`. Il worker resta in attesa finché Codex non risulta autenticato e verifica il sandbox prima di prelevare un task. `docker compose exec -T worker python codex_policy.py` verifica il sandbox senza invocare un modello. Il kernel Linux deve consentire i namespace utente non privilegiati per Bubblewrap e il profilo AppArmor del worker, predefinito a `unconfined`, può essere sostituito con uno compatibile tramite `OFFICE_WORKER_APPARMOR`.
 
 La quota Codex è condivisa. Una rilevazione di limite sospende nuove partenze. Dopo il reset effettivo, riprendi la coda dalla dashboard o indica l'orario. Le bozze restano nei checkout, consultabili in `/data/live/runs`. Pause e ripresa operano anche sui profili aggiuntivi.
+
+Con il worker live attivo, i profili restano visibili in Roving Office tra gli incarichi. Roving decide le attività di pausa e può farli passeggiare, bere o sedere sul divano se c’è posto. La presenza inattiva non avvia sessioni Codex.
+
+Un incarico di sviluppo bloccato al primo tentativo viene riprovato una volta con la sua bozza quando gli altri incarichi paralleli hanno terminato e il codice integrato è cambiato. La revisione distingue i difetti dalle prove di rete da eseguire nello staging o nel collaudo Docker.
 
 Per repository GitHub pubblici usa un URL HTTPS. Per accesso privato usa un URL SSH e configura `id_ed25519` e `known_hosts` verificato nel volume `git-ssh` del controller con permessi privati e proprietario UID 1000. Il nome predefinito del volume è `ai-software-house_git-ssh`. Per importare i file da una directory privata esterna al checkout, usa un container temporaneo con la directory in sola lettura e il volume di destinazione in scrittura:
 
