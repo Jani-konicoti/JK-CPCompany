@@ -49,6 +49,9 @@ class PodmanBackend:
 
 class Preview:
     def __init__(self,office,backend=None):
+        if backend is None and os.environ.get('OFFICE_JOB_SOCKET'):
+            from docker_jobs import PreviewBackend
+            backend=PreviewBackend()
         self.office=office;self.backend=backend or PodmanBackend();self.lock=threading.RLock();self.session=None;self.port=PORT
     def start(self,project,image,argv,port):
         quality.validate_profile(image,argv);port_valid(port)
@@ -100,9 +103,9 @@ class Preview:
 
 class Gateway(ThreadingHTTPServer):
     daemon_threads=True
-    def __init__(self,preview,port=PORT,dashboard_port=8765):
+    def __init__(self,preview,port=PORT,dashboard_port=8765,bind='127.0.0.1'):
         self.preview=preview;self.dashboard_port=dashboard_port
-        super().__init__(('127.0.0.1',port),Handler);preview.port=self.server_port
+        super().__init__((bind,port),Handler);preview.port=self.server_port
     def service_actions(self):
         try:self.preview.expire()
         except Exception:pass

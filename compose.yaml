@@ -1,0 +1,171 @@
+name: ai-software-house
+
+x-app: &app
+  init: true
+  read_only: true
+  tmpfs: ["/tmp:mode=1777,size=256m"]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-office-env: &office-env
+  OFFICE_MODE: ${OFFICE_MODE:-demo}
+  OFFICE_DATA_ROOT: /data
+  OFFICE_ROVING_ENDPOINT: /roving/endpoint.json
+  OFFICE_ROVING_HOST: roving
+
+services:
+  controller:
+    <<: *app
+    build:
+      context: .
+      target: app
+    command: ["python", "office.py", "serve"]
+    environment:
+      <<: *office-env
+      OFFICE_BIND: 0.0.0.0
+      OFFICE_JOB_SOCKET: /exchange/jobs.sock
+      OFFICE_ROVING_PORT: ${OFFICE_ROVING_PORT:-8080}
+    volumes:
+      - data:/data
+      - roving:/roving:ro
+      - exchange:/exchange:ro
+      - git-ssh:/home/office/.ssh:ro
+    ports:
+      - "127.0.0.1:8765:8765"
+      - "127.0.0.1:8766:8766"
+    networks: [dashboard, visual]
+    depends_on:
+      runner:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./deploy/seccomp-worker.json
+      - apparmor:${OFFICE_WORKER_APPARMOR:-unconfined}
+    build:
+      context: .
+      target: worker
+    command: ["python", "office.py", "worker"]
+    environment:
+      <<: *office-env
+      OFFICE_CODEX_PROFILE: "1"
+    volumes:
+      - data:/data
+      - roving:/roving:ro
+      - codex:/home/office/.codex
+    networks: [worker, visual]
+    healthcheck:
+      test: ["CMD", "python", "tools/worker_health.py"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    stop_grace_period: 25s
+
+  roving:
+    <<: *app
+    build:
+      context: .
+      target: roving
+    volumes:
+      - roving:/home/node/.roving-office
+    ports:
+      - "127.0.0.1:${OFFICE_ROVING_PORT:-8080}:8080"
+    networks: [visual, roving-ingress]
+    healthcheck:
+      test: ["CMD", "node", "-e", "if(!require('node:fs').existsSync('/tmp/office-ready'))process.exit(1);fetch('http://127.0.0.1:8080/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  runner:
+    <<: *app
+    image: ${COMPOSE_PROJECT_NAME:-ai-software-house}-job-runner
+    build:
+      context: .
+      target: runner
+    environment:
+      OFFICE_JOB_SOCKET: /exchange/jobs.sock
+      OFFICE_JOB_SCOPE: ${COMPOSE_PROJECT_NAME:-ai-software-house}
+      OFFICE_JOB_HELPER: ${COMPOSE_PROJECT_NAME:-ai-software-house}-job-runner
+      DOCKER_HOST: unix:///var/run/docker.sock
+    volumes:
+      - exchange:/exchange
+      - /var/run/docker.sock:/var/run/docker.sock
+    network_mode: none
+    healthcheck:
+      test: ["CMD", "python", "-c", "from docker_jobs import ping; ping()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+
+  tests:
+    <<: *app
+    tmpfs: ["/tmp:mode=1777,size=256m,exec"]
+    profiles: [test]
+    build:
+      context: .
+      target: tests
+    network_mode: none
+
+  integration:
+    <<: *app
+    profiles: [test]
+    build:
+      context: .
+      target: tests
+    command: ["python", "tests/integration_compose.py"]
+    environment:
+      <<: *office-env
+      OFFICE_JOB_SOCKET: /exchange/jobs.sock
+      OFFICE_TEST_IMAGE: python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+    volumes:
+      - roving:/roving:ro
+      - exchange:/exchange:ro
+    networks: [dashboard, visual]
+    depends_on:
+      controller:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+      roving:
+        condition: service_healthy
+
+  browser:
+    <<: *app
+    profiles: [test]
+    build:
+      context: .
+      target: browser
+    network_mode: none
+    environment:
+      XDG_CONFIG_HOME: /tmp/chromium-config
+      XDG_CACHE_HOME: /tmp/chromium-cache
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./deploy/seccomp-worker.json
+      - apparmor:${OFFICE_WORKER_APPARMOR:-unconfined}
+
+networks:
+  dashboard:
+  worker:
+  visual:
+    internal: true
+  roving-ingress:
+
+volumes:
+  data:
+  codex:
+  roving:
+  exchange:
+  git-ssh:

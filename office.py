@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import quality
 import staging
 import management
+import codex_policy
 
 ROOT=Path(__file__).resolve().parent
 AGENTS={'alex':('Alex Architect','Architetto','#9875db'),'max':('Max Developer','Sviluppatore','#468bd4'),'sam':('Sam Reviewer','Tester','#43a883')}
@@ -47,16 +48,23 @@ class SafePreview(HTMLParser):
 
 class Bridge:
     """Best-effort local AOP 0.2 emitter. Never sends prompts, paths or model text."""
-    def __init__(self,endpoint=None): self.endpoint=endpoint or Path.home()/'.roving-office/endpoint.json'
+    def __init__(self,endpoint=None,receiver=None,browser_port=8080):
+        self.endpoint=endpoint or Path.home()/'.roving-office/endpoint.json'
+        self.receiver=receiver
+        self.browser_port=browser_port
     def config(self):
         try:
             x=json.loads(Path(self.endpoint).read_text()); u=urllib.parse.urlparse(x['url'])
             if u.scheme!='http' or u.hostname not in ('127.0.0.1','localhost') or u.username or u.password or not u.path.endswith('/events') or u.port!=8080: return None
+            if self.receiver:
+                if not re.fullmatch(r'[A-Za-z0-9-]{1,63}',self.receiver):return None
+                if not re.fullmatch(r'/office/[A-Za-z0-9-]{1,30}/aop/v0/events',u.path):return None
+                x['url']=f'http://{self.receiver}:8080{u.path}'
             return x
         except (OSError,ValueError,KeyError,TypeError,AttributeError): return None
     def url(self):
         x=self.config()
-        if x and re.fullmatch(r'[A-Za-z0-9-]{1,30}',x.get('keycard','')): return 'http://127.0.0.1:8080/office/'+x['keycard']+'/'
+        if x and re.fullmatch(r'[A-Za-z0-9-]{1,30}',x.get('keycard','')): return f'http://127.0.0.1:{self.browser_port}/office/'+x['keycard']+'/'
         return None
     def emit(self,task,sid,typ,payload):
         x=self.config()
@@ -223,7 +231,15 @@ class Office:
                 ok=all((work/f'demo-{a}.txt').exists() for a in AGENTS);(work/'docs').mkdir(exist_ok=True);(work/'docs'/'REVIEW.md').write_text('Demo: controllo esistenza file, '+str(ok));return 'done',{'summary':'Controllo file dimostrativi: '+str(ok),'verdict':'pass' if ok else 'fail','tasks':[]}
             (work/f'demo-{t["agent"]}.txt').write_text('Demo locale, nessuna chiamata AI.\n');time.sleep(.35);return 'done',{'summary':'File dimostrativo creato','verdict':'done','tasks':[]}
         schema=run/'schema.json';out=run/'result.json';schema.write_text(json.dumps(self.management.schema(SCHEMA)));
-        cmd=['codex','-c','sandbox_workspace_write.network_access=false','-a','never','exec','--json','--sandbox','read-only' if t['kind']=='chat' else 'workspace-write','--output-schema',str(schema),'--output-last-message',str(out),'-']
+        read_only=t['kind']=='chat'
+        if os.environ.get('OFFICE_CODEX_PROFILE')=='1':
+            cmd=['codex','-a','never','exec',*codex_policy.profile_args(work,read_only),
+                 '--ignore-user-config','--ignore-rules','--ephemeral','--no-subagents',
+                 '--disable','hooks']
+        else:
+            cmd=['codex','-c','sandbox_workspace_write.network_access=false','-a','never','exec',
+                 '--sandbox','read-only' if read_only else 'workspace-write']
+        cmd+=['--json','--output-schema',str(schema),'--output-last-message',str(out),'-']
         # No API/SCM tokens inherited; use only the operator's authorized local Codex login.
         env={k:v for k,v in os.environ.items() if not (k.upper().endswith(('_TOKEN','_API_KEY','_SECRET','_PASSWORD')) or k in ('SSH_AUTH_SOCK','GIT_ASKPASS','AOP_URL','CODEX_HOME'))};env['GIT_TERMINAL_PROMPT']='0';env['GIT_CONFIG_GLOBAL']='/dev/null';env['GIT_CONFIG_NOSYSTEM']='1'
         with (run/'events.jsonl').open('wb') as stdout,(run/'stderr.log').open('wb') as stderr:
@@ -359,6 +375,11 @@ class Office:
     def worker(self):
         with (self.data/'worker.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB);self.recover()
+            if self.mode=='live' and os.environ.get('OFFICE_CODEX_PROFILE')=='1':
+                codex_policy.verify_sandbox()
+                while subprocess.run(['codex','login','status'],capture_output=True,timeout=10).returncode:
+                    print('Worker in attesa di autenticazione Codex.',flush=True)
+                    if self.stop.wait(15):return
             with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
                 futures={}
                 while not self.stop.is_set():self.tick(pool,futures);self.stop.wait(1)
@@ -389,7 +410,7 @@ class Office:
 
 class Server(ThreadingHTTPServer):
     daemon_threads=True
-    def __init__(self,office,port=PORT):
+    def __init__(self,office,port=PORT,bind='127.0.0.1'):
         self.office=office;self.token=secrets.token_urlsafe(32);self.password=None;self.preview=staging.Preview(office);self.gateway=None
         if office.mode=='live':
             path=office.data/'dashboard-password'
@@ -400,13 +421,14 @@ class Server(ThreadingHTTPServer):
             if path.is_symlink() or path.stat().st_mode&0o077:raise RuntimeError('File password non privato')
             self.password=path.read_text().strip()
             if len(self.password)<24:raise RuntimeError('Password dashboard troppo corta')
-        super().__init__(('127.0.0.1',port),Handler)
+        super().__init__((bind,port),Handler)
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def send(self,status,data,ctype='application/json',extra=None):
         if isinstance(data,str):data=data.encode()
         elif not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode()
-        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-src 'self' blob: http://127.0.0.1:8080 http://127.0.0.1:8766; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        roving_port=getattr(self.server.office.bridge,'browser_port',8080)
+        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',f"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-src 'self' blob: http://127.0.0.1:{roving_port} http://127.0.0.1:8766; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         for k,v in (extra or {}).items():self.send_header(k,v)
         self.end_headers();self.wfile.write(data)
     def trusted(self):return self.headers.get('Host') in [f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}']
@@ -419,6 +441,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authenticated():self.send(401,{'error':'Autenticazione richiesta'},extra={'WWW-Authenticate':'Basic realm="AI Software House"'});return False
         return True
     def do_GET(self):
+        if self.path=='/healthz' and self.trusted():
+            return self.send(200,{'ok':True})
         if not self.authorize():return
         try:
             if self.path=='/api/state':return self.send(200,{**self.server.office.state(),'csrf':self.server.token,'staging':self.server.preview.state(),'staging_available':self.server.gateway is not None})
@@ -469,7 +493,21 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:self.send(400,{'error':str(e)[:300]})
 
 def main():
-    os.umask(0o077);p=argparse.ArgumentParser();p.add_argument('--data');p.add_argument('--mode',choices=['demo','live'],default='demo');p.add_argument('command',choices=['all','serve','worker','publish','check']);p.add_argument('--project',type=int);p.add_argument('--image');p.add_argument('--argv');a=p.parse_args();o=Office(a.data or Path.home()/'.local/share/ai-software-house'/a.mode,a.mode)
+    os.umask(0o077)
+    p=argparse.ArgumentParser()
+    p.add_argument('--data')
+    p.add_argument('--mode',choices=['demo','live'],default=os.environ.get('OFFICE_MODE','demo'))
+    p.add_argument('command',choices=['all','serve','worker','publish','check'])
+    p.add_argument('--project',type=int)
+    p.add_argument('--image')
+    p.add_argument('--argv')
+    a=p.parse_args()
+    if a.mode not in ('demo','live'):
+        p.error('OFFICE_MODE deve essere demo o live')
+    data_root=Path(os.environ.get('OFFICE_DATA_ROOT',Path.home()/'.local/share/ai-software-house'))
+    bridge=Bridge(os.environ.get('OFFICE_ROVING_ENDPOINT'),os.environ.get('OFFICE_ROVING_HOST'),
+                  staging.port_valid(int(os.environ.get('OFFICE_ROVING_PORT','8080'))))
+    o=Office(a.data or data_root/a.mode,a.mode,bridge=bridge)
     if a.command=='check':
         if not a.project or not a.image or not a.argv:raise SystemExit('Specificare --project, --image e --argv (array JSON)')
         result=o.check(a.project,a.image,json.loads(a.argv));print(result['log']);raise SystemExit(0 if result['passed'] else 1)
@@ -478,8 +516,9 @@ def main():
         print(o.publish(a.project));return
     for s in (signal.SIGTERM,signal.SIGINT):signal.signal(s,lambda *_:o.stop.set())
     if a.command in ('all','serve'):
-        server=Server(o)
-        try:server.gateway=staging.Gateway(server.preview,dashboard_port=server.server_port)
+        bind=os.environ.get('OFFICE_BIND','127.0.0.1')
+        server=Server(o,bind=bind)
+        try:server.gateway=staging.Gateway(server.preview,dashboard_port=server.server_port,bind=bind)
         except OSError:server.server_close();raise
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         gateway_thread=threading.Thread(target=server.gateway.serve_forever,daemon=True);gateway_thread.start()

@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!*.py
+!web/
+!web/**
+!tools/
+!tools/**/*.py
+!tests/
+!tests/**/*.py
+!deploy/
+!deploy/roving-entrypoint.sh
+!deploy/initialize-roving.mjs

@@ -44,6 +44,12 @@ def extract_snapshot(repo,sha,dest):
 
 def verify(repo,sha,image,argv,timeout=300):
     validate_profile(image,argv)
+    if os.environ.get('OFFICE_JOB_SOCKET'):
+        import docker_jobs
+        with tempfile.TemporaryDirectory(prefix='office-check-') as tmp:
+            source=Path(tmp)/'source'
+            extract_snapshot(repo,sha,source)
+            return docker_jobs.verify(source,image,argv,timeout)
     if os.getuid()==0:raise RuntimeError('Collaudo consentito solo con Podman rootless')
     info=subprocess.run(['podman','info','--format','{{.Host.Security.Rootless}}'],capture_output=True,text=True,timeout=20,check=True)
     if info.stdout.strip()!='true':raise RuntimeError('Podman non rootless')
